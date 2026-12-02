@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="data:,">
+  <title>list</title>
+</head>
+<body style="background:#fff; color:#000; font-family:sans-serif;">
+  <p id="weather">Puerto Montt: loading…</p>
+
+  <ul>
+    <li>Vancouver</li>
+    <li>Seattle</li>
+    <li>Chicago</li>
+    <li>Toronto</li>
+    <li>Boston</li>
+    <li>Montreal</li>
+    <li>Portland</li>
+  </ul>
+
+  <button id="commit" type="button">Show last updated</button>
+
+  <script>
+    // ---- Weather ----
+    const codes = {
+      0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast",
+      45: "Fog", 48: "Fog", 51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle",
+      61: "Light rain", 63: "Rain", 65: "Heavy rain", 71: "Light snow", 73: "Snow",
+      75: "Heavy snow", 80: "Rain showers", 81: "Rain showers", 82: "Heavy showers",
+      95: "Thunderstorm", 96: "Thunderstorm", 99: "Thunderstorm"
+    };
+    const weatherUrl = "https://api.open-meteo.com/v1/forecast" +
+      "?latitude=-41.47&longitude=-72.94&current=temperature_2m,weather_code&timezone=auto";
+
+    fetch(weatherUrl)
+      .then(r => r.json())
+      .then(d => {
+        const c = Math.round(d.current.temperature_2m);
+        const f = Math.round(c * 9 / 5 + 32);
+        const desc = codes[d.current.weather_code] || "";
+        document.getElementById("weather").textContent =
+          "Puerto Montt: " + c + "°C / " + f + "°F" + (desc ? ", " + desc : "");
+      })
+      .catch(() => {
+        document.getElementById("weather").textContent = "Puerto Montt: weather unavailable";
+      });
+
+    // ---- Latest commit time (fetched only on click, cached for 10 minutes) ----
+    // Auto-detects owner/repo from the github.io URL.
+    // To test locally or use a custom domain, fill these in:
+    const OWNER = "";
+    const REPO = "";
+
+    const CACHE_KEY = "last-commit-cache";
+    const CACHE_MS = 10 * 60 * 1000;
+
+    const owner = OWNER || location.hostname.split(".")[0];
+    const repo = REPO || location.pathname.split("/")[1];
+    const canFetch = (OWNER && REPO) || (location.hostname.endsWith("github.io") && owner && repo);
+    const btn = document.getElementById("commit");
+
+    function readCache() {
+      try {
+        const c = JSON.parse(localStorage.getItem(CACHE_KEY));
+        if (c && Date.now() - c.fetchedAt < CACHE_MS) return c.date;
+      } catch (e) {}
+      return null;
+    }
+    function writeCache(date) {
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ date, fetchedAt: Date.now() })); } catch (e) {}
+    }
+    function show(date) {
+      btn.textContent = "Last updated: " + new Date(date).toLocaleString() + " (click to refresh)";
+    }
+
+    btn.onclick = () => {
+      if (!canFetch) {
+        btn.textContent = "Last updated: unavailable here";
+        return;
+      }
+      const cached = readCache();
+      if (cached) { show(cached); return; }   // no API call
+
+      btn.disabled = true;
+      btn.textContent = "Loading…";
+      fetch("https://api.github.com/repos/" + owner + "/" + repo + "/commits?per_page=1")
+        .then(r => r.json())
+        .then(d => {
+          const date = d[0].commit.committer.date;
+          writeCache(date);
+          show(date);
+        })
+        .catch(() => {
+          btn.textContent = "Last updated: unavailable (try again later)";
+        })
+        .finally(() => { btn.disabled = false; });
+    };
+  </script>
+</body>
+</html>
